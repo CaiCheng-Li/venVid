@@ -8,8 +8,9 @@
 export const uploadPatch = {
     find: "Unexpected mismatch between files and file metadata",
     replacement: {
-        match: /async function (\i)\((\i),(\i),(\i)\)\{(?=let\{filesMetadata:)/,
-        // The function name is shadowed by a local variable in this build. Capture it outside the body.
-        replace: "const venVidOriginalUpload=$1;$&const venVidPending=$self.intercept(venVidOriginalUpload,this,arguments);if(venVidPending)return venVidPending;"
+        // Discord's rspack build inlines this as an unnamed function in the module's export list.
+        // Name it so intercept can call the original again after compression.
+        match: /async function(\(\i,\i,\i\)\{)(?=let\{filesMetadata:)/,
+        replace: "async function venVidUpload$1const venVidPending=$self.intercept(venVidUpload,this,arguments);if(venVidPending)return venVidPending;"
     }
 };

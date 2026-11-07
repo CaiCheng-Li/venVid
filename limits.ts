@@ -17,9 +17,10 @@ const FileLimits = mapMangledModuleLazy([".getUserMaxFileSize(", ".getGuild("], 
 // config module is gone from the bundle. Discord now raises every limit to a fixed floor
 // unconditionally, in a one-line helper Math.max(<floor>, base) with no strings to key off.
 // Matched by shape, requiring a large numeric literal so an ordinary clamp helper cannot
-// collide and a future change to the floor value does not break the lookup.
+// collide and a future change to the floor value does not break the lookup. The rspack build
+// exports it as an unnamed function, so the name is optional.
 const applyUploadFloor = findByCodeLazy(
-    /^function \i\(\i\)\{return Math\.max\((?:0x[\da-fA-F]{6,}|\d{7,}),\i\)\}$/
+    /^function(?: \i)?\(\i\)\{return Math\.max\((?:0x[\da-fA-F]{6,}|\d{7,}),\i\)\}$/
 ) as (base: number) => number;
 
 export function resolveLimit(guildId?: string): number | undefined {

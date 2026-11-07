@@ -33,16 +33,16 @@ test("the \\i expansion used by these tests is actually applied", () => {
     assert.equal(canonicalize(/a\\i/).source, String.raw`a\i`);
 });
 
-// Captured from Discord Stable web build web.352b0482a8b3b388.js on 2026-09-23.
-// Excerpts only; a stale fixture is evidence for that fixture alone, so re-capture
-// from the live bundle when a matcher is suspected of breaking again.
-const UPLOAD_FIXTURE = 'ion:"showUploadFileSizeExceededError"}))})})}async function y(e,t,n){let{filesMetadata:c,requireConfirm:E=!0,isThumbnail:A=!1,origin:f}=arguments.length>3&&void 0!==arguments[3]?arguments[3]:{};if(e.length<1)return;if(null!=c&&c.length!==e.length)throw Error("Unexpected mismatch between files and file metadata");let T=t.getGuildId()';
+// Captured from Discord Stable web build web.72656029554c0370.js (the first rspack build)
+// on 2026-11-06. Excerpts only; a stale fixture is evidence for that fixture alone, so
+// re-capture from the live bundle when a matcher is suspected of breaking again.
+const UPLOAD_FIXTURE = 'showUploadFileSizeExceededError"}))})})}n.d(t,{},{R:async function(e,t,n){let{filesMetadata:d,requireConfirm:_=!0,isThumbnail:A=!1,origin:I}=arguments.length>3&&void 0!==arguments[3]?arguments[3]:{};if(e.length<1)return;if(null!=d&&d.length!==e.length)throw Error("Unexpected mismatch between files and file metadata");let m=t.getGuildId()';
 
-// Module 409481, the whole of it: n.d(t,{C:()=>i});function i(e){return Math.max(0x1400000,e)}
-const LIMIT_HELPER = "function i(e){return Math.max(0x1400000,e)}";
+// Module 409481, the whole of it: n.d(t,{},{C:function(e){return Math.max(0x1400000,e)},t:0x1400000})
+const LIMIT_HELPER = "function(e){return Math.max(0x1400000,e)}";
 
-// Stable web.d4c7976eccf337f1.js, captured 2026-09-28. The old module label is gone.
-const USER_GUILD_LIMIT = "function S(e){let t=o.default.getCurrentUser(),n=c.Ay.getUserMaxFileSize(t);if(null==e)return n;let i=l.A.getGuild(e);return Math.max(null!=i?g.reduce((e,t)=>{let[n,r]=t;return i.features.has(n)&&r>e?r:e},_.TbF):_.TbF,n)}";
+// The old module label is gone.
+const USER_GUILD_LIMIT = "function m(e){let t=o.default.getCurrentUser(),n=c.Ay.getUserMaxFileSize(t);if(null==e)return n;let i=l.A.getGuild(e);return Math.max(null!=i?p.reduce((e,t)=>{let[n,r]=t;return i.features.has(n)&&r>e?r:e},_.TbF):_.TbF,n)}";
 
 test("the user/guild limit lookup survives removal of the old module label", () => {
     const source = read("limits.ts");
@@ -58,7 +58,7 @@ test("the user/guild limit lookup survives removal of the old module label", () 
     // Exercise the captured implementation for DMs, unboosted and boosted guilds.
     let userLimit = 10485760;
     let guild: { features: Set<string>; } | undefined;
-    const limit = new Function("o", "c", "l", "g", "_", `return (${USER_GUILD_LIMIT})`)(
+    const limit = new Function("o", "c", "l", "p", "_", `return (${USER_GUILD_LIMIT})`)(
         { default: { getCurrentUser: () => ({}) } },
         { Ay: { getUserMaxFileSize: () => userLimit } },
         { A: { getGuild: () => guild } },
@@ -81,9 +81,12 @@ test("the upload patch anchors and matches exactly once", () => {
     const hits = [...UPLOAD_FIXTURE.matchAll(new RegExp(canonicalize(match).source, "g"))];
 
     assert.equal(hits.length, 1, "the upload patch must select exactly one site");
-    assert.equal(hits[0][0], "async function y(e,t,n){");
-    // The patch captures the function name so it can be aliased past the local shadow.
-    assert.equal(hits[0][1], "y");
+    assert.equal(hits[0][0], "async function(e,t,n){");
+
+    // The function is unnamed, so the patch names it to hand intercept a way to call it again.
+    const replace = literal(patches, /replace:\s*("[^"\n]*")/, "upload replacement") as unknown as string;
+    const patched = UPLOAD_FIXTURE.replace(canonicalize(match), replace.replaceAll("$self", "plugin"));
+    assert.ok(patched.includes("{R:async function venVidUpload(e,t,n){const venVidPending=plugin.intercept(venVidUpload,this,arguments);if(venVidPending)return venVidPending;let{filesMetadata:d,"));
 });
 
 test("the upload limit finder matches the shipped helper and nothing near it", () => {
@@ -95,6 +98,7 @@ test("the upload limit finder matches the shipped helper and nothing near it", (
     for (const other of [
         "function o(e){return Math.max(5*e.pageSize,250)}",
         "function f(e){return Math.max(0,e)}",
+        "function(e){return Math.max(0,e)}",
         "function p(e,t,n){return Math.max(0,e-(t-n))}",
         "function eL(e,t){return Math.max(eO,Math.min(eC,.5*e/t))}"
     ]) assert.ok(!finder.test(other), `finder wrongly matches ${other}`);
@@ -102,6 +106,8 @@ test("the upload limit finder matches the shipped helper and nothing near it", (
     // The floor value is Discord's to change; the lookup must survive that.
     assert.ok(finder.test("function i(e){return Math.max(0x3200000,e)}"));
     assert.ok(finder.test("function qq(n){return Math.max(52428800,n)}"));
+    // Pre-rspack builds declared it as a named function.
+    assert.ok(finder.test("function i(e){return Math.max(0x1400000,e)}"));
 });
 
 test("the retired kestrel experiment is not referenced any more", () => {
