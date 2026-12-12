@@ -1,0 +1,107 @@
+name: Check
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+    schedule:
+        # Discord and Vencord both ship without telling us, so look twice a day.
+        - cron: "17 5,17 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: check-${{ github.ref }}
+
+jobs:
+    discord:
+        name: Discord ${{ matrix.channel }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        # Canary is an early warning. It should not block a merge.
+        continue-on-error: ${{ matrix.channel == 'canary' }}
+        permissions:
+            contents: read
+            issues: write
+        strategy:
+            fail-fast: false
+            matrix:
+                channel: [stable, canary]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24
+            - name: Check VenVid's lookups
+              id: check
+              run: node scripts/check-discord.mjs ${{ matrix.channel }}
+              env:
+                  REPORT_FILE: ${{ runner.temp }}/report.md
+            - name: Update the issue
+              if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+              run: bash .github/report.sh "VenVid no longer matches Discord ${{ matrix.channel }}" "${{ steps.check.outputs.result }}" "$RUNNER_TEMP/report.md"
+              env:
+                  GH_TOKEN: ${{ github.token }}
+
+    vencord:
+        name: Build with latest Vencord
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            contents: read
+            issues: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: Vendicated/Vencord
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  path: src/userplugins/venVid
+            - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+            - name: Type check, test and build
+              id: build
+              shell: bash
+              run: |
+                  {
+                      # Errors elsewhere in Vencord are not ours to fix.
+                      pnpm exec tsc --noEmit > "$RUNNER_TEMP/tsc.log" || true
+                      if grep '^src/userplugins/venVid/' "$RUNNER_TEMP/tsc.log"; then exit 1; fi
+                      pnpm exec tsx --test src/userplugins/venVid/tests/*.test.ts
+                      pnpm build
+                      grep -q venvid-compression dist/renderer.css
+                  } 2>&1 | tee "$RUNNER_TEMP/build.log"
+            - name: Update the issue
+              if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+              run: |
+                  { echo "Vencord $(git rev-parse --short HEAD)"; echo '```'; tail -n 60 "$RUNNER_TEMP/build.log" 2>/dev/null; echo '```'; } > "$RUNNER_TEMP/report.md"
+                  bash src/userplugins/venVid/.github/report.sh "VenVid no longer builds with the latest Vencord" "${{ steps.build.outcome }}" "$RUNNER_TEMP/report.md"
+              env:
+                  GH_TOKEN: ${{ github.token }}
+
+    installer:
+        name: Windows installer
+        runs-on: windows-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  path: venVid
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24
+            - run: choco install ffmpeg -y --no-progress
+            # Windows PowerShell 5.1, since that is what people have. Second run covers updating.
+            - name: Install
+              shell: powershell
+              run: .\venVid\install.ps1 -VencordPath "$env:RUNNER_TEMP\Vencord" -SkipInject
+            - name: Update
+              shell: powershell
+              run: .\venVid\install.ps1 -VencordPath "$env:RUNNER_TEMP\Vencord" -SkipInject

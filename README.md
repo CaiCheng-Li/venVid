@@ -1,5 +1,7 @@
 # VenVid
 
+[![Check](https://github.com/CaiCheng-Li/venVid/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/CaiCheng-Li/venVid/actions/workflows/check.yml)
+
 VenVid makes large video clips small enough to attach in Discord. You can preview a clip, choose which part to keep, lower its resolution, or remove its sound before uploading it.
 
 Your original video stays unchanged. VenVid creates temporary working files and deletes them after preparing the attachment or when you cancel.
@@ -8,7 +10,29 @@ Your original video stays unchanged. VenVid creates temporary working files and 
   <img width="481" height="650" alt="image" src="https://github.com/user-attachments/assets/5e1b4cb8-5eea-4e43-b90a-bc8f4d5b59c3" />
 </p>
 
+## Quick install for Windows
+
+Install the [Discord desktop app](https://discord.com/download) and open it once. Then open [VenVid-Setup.cmd](VenVid-Setup.cmd), click **Download raw file**, and double-click the downloaded file. Windows may warn about a file from the internet; the file only runs [install.ps1](install.ps1), which you can read first.
+
+If you prefer, paste this into PowerShell instead. It does the same thing:
+
+```powershell
+irm https://raw.githubusercontent.com/CaiCheng-Li/venVid/main/install.ps1 | iex
+```
+
+The script:
+
+1. Offers to install Git, Node.js and FFmpeg if any are missing.
+2. Downloads Vencord and VenVid to `VenVidSetup` in your user folder. If Discord already runs a Vencord you built from source, it uses that one and keeps your other plugins.
+3. Builds Vencord with VenVid inside and connects it to Discord. If Discord uses a different Vencord, it asks first.
+
+When it finishes, fully quit and reopen Discord, then turn on **VenVid** in **User Settings → Vencord → Plugins**.
+
+**To update, run the same file or command again.** If VenVid stops working after a Discord update, do that first. The badge at the top shows whether the current version still matches Discord.
+
 ## Start here
+
+On Windows, the [quick install](#quick-install-for-windows) above does all of this for you. Follow this guide on macOS or Linux, or if you want to do it by hand.
 
 This guide starts with a computer that has no developer tools installed. You do not need to know how to write code.
 
@@ -343,6 +367,8 @@ The compressed file you see in Discord's message draft is the attachment being p
 
 ## Update VenVid later
 
+On Windows, run the [quick install](#quick-install-for-windows) again. The rest of this section is for updating by hand.
+
 Normal source builds keep Vencord's built-in updater enabled. It updates the Vencord checkout and rebuilds locally, including VenVid from `src/userplugins/venVid`. Use `build` without `--standalone` or `--disable-updater`. Installing a prebuilt Vencord release replaces the custom build and removes VenVid.
 
 The built-in updater does not update the separate VenVid repository. Use the commands below to update both projects, or when an update needs new dependencies. Discord changes can still require compatibility fixes.
@@ -484,6 +510,26 @@ npx --yes pnpm@11.9.0 exec tsx --test src/userplugins/venVid/tests/matchers.test
 On Windows, use `npx.cmd` in place of `npx`.
 
 `native.test.ts` covers encoding, cancellation, and temporary-file cleanup, and requires FFmpeg and FFprobe. `matchers.test.ts` needs neither, and guards the two lookups that depend on Discord's own bundle: the upload patch in `patches.ts` and the upload-limit finder in `limits.ts`. Both are checked against short excerpts captured from a Stable web build, with the build's filename and capture date recorded in the test. Those excerpts are evidence only for that build, so re-capture from the live bundle when a lookup is suspected of breaking rather than loosening a matcher until it matches again.
+
+### Automatic checks
+
+`.github/workflows/check.yml` runs on every push and pull request, and twice a day because Discord and Vencord both change without notice:
+
+- **Discord** downloads the scripts Discord is serving and confirms VenVid's lookups still match them. Canary is checked too, since changes usually show up there before Stable.
+- **Build with latest Vencord** type-checks, tests and builds VenVid against Vencord's current `main`.
+- **Windows installer** runs `install.ps1` twice, to cover installing and updating.
+
+The first two open an issue when a run on `main` finds a break, and close it once the check passes again. They cannot sign in to Discord, so they do not prove that the window opens or that an upload completes. Try that by hand after changing the upload code.
+
+Run the Discord check yourself from the VenVid folder. It needs only Node.js:
+
+```bash
+node scripts/check-discord.mjs stable
+```
+
+GitHub pauses scheduled workflows after 60 days without repository activity. If that happens, re-enable **Check** in the **Actions** tab.
+
+### Separate-repository layout
 
 For the separate-repository development layout, keep `venVid` beside `Vencord`, edit only the standalone plugin files, and run `& ../venVid/sync.ps1` from the Vencord root in PowerShell before building. In that layout, the test paths are `../venVid/tests/native.test.ts` and `../venVid/tests/matchers.test.ts`.
 
